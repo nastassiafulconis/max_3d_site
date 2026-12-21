@@ -1,6 +1,6 @@
 import Head from "next/head";
 import type { GetServerSideProps } from "next";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isAuthenticated } from "@/lib/server/auth";
 import { ItemType, ProjectItem } from "@/types";
 import { ItemForm } from "@/components/admin/ItemForm";
@@ -23,6 +23,51 @@ function displayName(item: ProjectItem): string {
     return item.name_fr || item.name_en || item.id;
 }
 
+/** In-page "are you sure?" strip shown under an item. Focus starts on Cancel; Escape cancels. */
+function DeleteConfirm({ item, deleting, onConfirm, onCancel }: {
+    item: ProjectItem;
+    deleting: boolean;
+    onConfirm: () => void;
+    onCancel: () => void;
+}) {
+    const cancelRef = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        cancelRef.current?.focus();
+    }, []);
+
+    return (
+        <div
+            role="alertdialog"
+            aria-labelledby={`delete-${item.id}`}
+            onKeyDown={(e) => {
+                if (e.key === "Escape" && !deleting) onCancel();
+            }}
+            className="flex w-full flex-wrap items-center justify-between gap-3 rounded border border-red-500 bg-red-950/60 p-3"
+        >
+            <p id={`delete-${item.id}`}>
+                Delete <strong>&ldquo;{displayName(item)}&rdquo;</strong>? Its file will be deleted too. This can&apos;t be undone.
+            </p>
+            <div className="flex gap-2">
+                <button
+                    onClick={onConfirm}
+                    disabled={deleting}
+                    className="rounded border border-red-500 bg-red-600 px-3 py-1 font-bold disabled:opacity-50"
+                >
+                    {deleting ? "Deleting…" : "Yes, delete"}
+                </button>
+                <button
+                    ref={cancelRef}
+                    onClick={onCancel}
+                    disabled={deleting}
+                    className="rounded border border-white px-3 py-1 disabled:opacity-50"
+                >
+                    Cancel
+                </button>
+            </div>
+        </div>
+    );
+}
+
 export default function AdminDashboard() {
     const [type, setType] = useState<ItemType>("project");
     const [items, setItems] = useState<ProjectItem[]>([]);
@@ -30,6 +75,7 @@ export default function AdminDashboard() {
     const [error, setError] = useState<string | null>(null);
     const [editing, setEditing] = useState<ProjectItem | "new" | null>(null);
     const [busy, setBusy] = useState(false);
+    const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
 
     const section = SECTIONS.find((s) => s.type === type)!;
 
@@ -47,6 +93,7 @@ export default function AdminDashboard() {
 
     useEffect(() => {
         setEditing(null);
+        setConfirmingDelete(null);
         load();
     }, [load]);
 
@@ -71,13 +118,14 @@ export default function AdminDashboard() {
     };
 
     const remove = async (item: ProjectItem) => {
-        if (!window.confirm(`Delete "${displayName(item)}"? This also deletes its file and can't be undone.`)) return;
         setBusy(true);
         try {
             await adminFetch(`/api/admin/items/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+            setConfirmingDelete(null);
             await load();
         } catch (err) {
             setError(err instanceof Error ? err.message : "Failed to delete");
+            setConfirmingDelete(null);
         } finally {
             setBusy(false);
         }
@@ -191,19 +239,30 @@ export default function AdminDashboard() {
                                     <div className="flex gap-2">
                                         <button
                                             disabled={busy || editing !== null}
-                                            onClick={() => setEditing(item)}
+                                            onClick={() => {
+                                                setConfirmingDelete(null);
+                                                setEditing(item);
+                                            }}
                                             className="rounded border border-white px-3 py-1 disabled:opacity-50"
                                         >
                                             Edit
                                         </button>
                                         <button
-                                            disabled={busy || editing !== null}
-                                            onClick={() => remove(item)}
+                                            disabled={busy || editing !== null || confirmingDelete === item.id}
+                                            onClick={() => setConfirmingDelete(item.id)}
                                             className="rounded border border-white px-3 py-1 disabled:opacity-50"
                                         >
                                             Delete
                                         </button>
                                     </div>
+                                    {confirmingDelete === item.id && (
+                                        <DeleteConfirm
+                                            item={item}
+                                            deleting={busy}
+                                            onConfirm={() => remove(item)}
+                                            onCancel={() => setConfirmingDelete(null)}
+                                        />
+                                    )}
                                 </li>
                             )
                         )}
