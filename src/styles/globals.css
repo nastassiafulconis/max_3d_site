@@ -71,3 +71,46 @@ input[type="file"]::file-selector-button {
   color: #000000 !important;
   -webkit-text-fill-color: #000000 !important;
 }
+
+/* Contact form: underlined fields */
+.site-field {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.5) !important;
+  transition: border-color 0.2s;
+}
+.site-field:focus {
+  border-color: #ffffff !important;
+  box-shadow: inset 0 -1px 0 #ffffff;
+}
+
+/* Stop browser autofill from painting fields white/yellow */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #000000 inset !important;
+  -webkit-text-fill-color: #ffffff !important;
+  caret-color: #ffffff;
+  transition: background-color 9999s ease-out 0s;
+}
+
+/* Outlined uppercase button that inverts on hover */
+.site-button {
+  border: 2px solid #ffffff;
+  padding: 0.75rem 2.5rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  background: transparent;
+  transition: background-color 0.2s, color 0.2s;
+}
+.site-button:hover:not(:disabled),
+.site-button:focus-visible {
+  background: #ffffff;
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
+}
+.site-button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
