@@ -1,6 +1,17 @@
 import type { NextApiRequest, NextApiResponse } from 'next';
 import nodemailer from 'nodemailer';
 
+const LIMITS = { name: 200, email: 254, message: 10000 } as const;
+
+function escapeHtml(value: string): string {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 export default async function handler(
     req: NextApiRequest,
     res: NextApiResponse
@@ -9,7 +20,18 @@ export default async function handler(
         return res.status(405).json({ message: 'Method not allowed' });
     }
 
-    const { name, email, message } = req.body;
+    const { name, email, message } = req.body ?? {};
+
+    if (
+        typeof name !== 'string' || name.trim() === '' || name.length > LIMITS.name ||
+        typeof email !== 'string' || email.length > LIMITS.email || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) ||
+        typeof message !== 'string' || message.trim() === '' || message.length > LIMITS.message
+    ) {
+        return res.status(400).json({ message: 'Invalid form data' });
+    }
+
+    // Single line, so the name can't add lines to the subject header.
+    const safeName = name.replace(/[\r\n]+/g, ' ').trim();
 
     const transporter = nodemailer.createTransport({
         host: "smtp.gmail.com",
@@ -23,19 +45,18 @@ export default async function handler(
 
     try {
         await transporter.sendMail({
-            from: email,
+            // Gmail only sends as the signed-in account; replyTo makes "Reply" go to the visitor.
+            from: process.env.SMTP_USER,
+            replyTo: email,
             to: process.env.SMTP_USER,
-            subject: `New Contact Form Message from ${name}`,
-            text: `
-                Name: ${name}
-                Email: ${email}
-                Message: ${message}
-            `,
+            subject: `New Contact Form Message from ${safeName}`,
+            text: `Name: ${safeName}\nEmail: ${email}\nMessage:\n${message}`,
             html: `
                 <h3>New Contact Form Message</h3>
-                <p><strong>Name:</strong> ${name}</p>
-                <p><strong>Email:</strong> ${email}</p>
-                <p><strong>Message:</strong> ${message}</p>
+                <p><strong>Name:</strong> ${escapeHtml(safeName)}</p>
+                <p><strong>Email:</strong> ${escapeHtml(email)}</p>
+                <p><strong>Message:</strong></p>
+                <p style="white-space: pre-wrap">${escapeHtml(message)}</p>
             `,
         });
 
@@ -44,4 +65,4 @@ export default async function handler(
         console.log('Error sending email:', error);
         res.status(500).json({ message: 'Error sending email' });
     }
-} 
+}
