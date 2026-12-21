@@ -6,28 +6,42 @@ Changes go live as soon as they're saved.
 
 ## One-time setup
 
-### 1. Choose a password and generate the secrets
+### Easiest: run the setup script in AWS CloudShell (~5 minutes)
 
-```bash
-npm run hash-password
-```
+1. Sign in to the AWS console as an admin and open **CloudShell** (the `>_` icon in the top bar).
+2. Copy the whole of [`scripts/setup-aws.sh`](scripts/setup-aws.sh). In CloudShell run `nano setup.sh`, paste,
+   save with Ctrl+O, Enter, Ctrl+X, then run `bash setup.sh`.
+3. Answer the questions. The values are the website's existing environment variables (`AWS_REGION`, `DYNAMO_TABLE_NAME`,
+   `S3_BUCKET_NAME`, and the access key **ID**, never the secret) plus the site's address(es).
 
-You'll be prompted for the password (min. 12 characters; a passphrase of 4+ random words is ideal).
-It prints two lines. Add both as environment variables wherever the site is hosted (and in `.env.local` for local dev):
+The script checks the table and bucket match what the admin code expects and shows what it will change.
+**Nothing changes until you type `y`.** Then it:
+
+- gives the website's IAM user permission to edit content and upload/delete files (inline policy `website-admin-panel`),
+- adds a CORS rule so the browser can upload to the bucket. **Existing CORS rules are kept**: the 3D models
+  rely on them to load, so never replace the bucket's CORS config wholesale.
+- offers to generate the two admin password settings (below).
+
+Finally, add `ADMIN_PASSWORD_HASH` and `ADMIN_SESSION_SECRET` to the hosting provider's environment variables
+(Vercel: Project → Settings → Environment Variables) and **redeploy**, since env var changes only apply to new deployments.
+
+Then go to `https://<site>/admin`, log in, and try adding, editing and deleting a test entry.
+
+### Admin password settings
 
 | Variable | What it is |
 | --- | --- |
 | `ADMIN_PASSWORD_HASH` | scrypt hash of the password. The password itself is never stored. |
 | `ADMIN_SESSION_SECRET` | Random key used to sign login cookies. |
 
-To **change the password**, run the script again and replace `ADMIN_PASSWORD_HASH`.
+These come from the setup script, or locally from `npm run hash-password`.
+To **change the password**, generate a new hash and replace `ADMIN_PASSWORD_HASH`.
 To **log out every device** (e.g. if a laptop is lost), replace `ADMIN_SESSION_SECRET`.
 If either variable is missing, the admin is disabled (the login page says so).
 
-### 2. Give the site's AWS credentials write access
+### Doing it by hand instead
 
-The site already reads from DynamoDB and S3. The admin also needs to write. Attach this to the IAM user/role
-the site runs as (replace the table name, region/account, and bucket name):
+**IAM:** attach this to the IAM user the site runs as (fill in region, account, table, bucket):
 
 ```json
 {
@@ -50,20 +64,15 @@ the site runs as (replace the table name, region/account, and bucket name):
 }
 ```
 
-### 3. Allow browser uploads to the S3 bucket (CORS)
-
-Files are uploaded straight from the browser to S3, so the server never handles 100 MB+ files.
-In the S3 console → bucket → **Permissions → CORS**, add (with your real domain):
+**CORS:** in S3 → bucket → Permissions → CORS, **add** this rule to the existing list (don't delete what's there):
 
 ```json
-[
-  {
-    "AllowedOrigins": ["https://your-domain.com"],
-    "AllowedMethods": ["POST"],
-    "AllowedHeaders": ["*"],
-    "MaxAgeSeconds": 3000
-  }
-]
+{
+  "AllowedOrigins": ["https://your-domain.com"],
+  "AllowedMethods": ["POST"],
+  "AllowedHeaders": ["*"],
+  "MaxAgeSeconds": 3000
+}
 ```
 
 Add `http://localhost:3000` to `AllowedOrigins` too if you want to test uploads locally.
